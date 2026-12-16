@@ -1,10 +1,10 @@
 // ==UserScript==
-// @name        Multi-Locate ONT - Híbrido (Consumo / WAN)
+// @name        Multi-Locate ONT - WAN Info
 // @namespace   Violentmonkey Scripts
 // @match       *://190.153.58.82/fttx/locate-ont*
 // @grant       none
-// @version     5.0
-// @author      Ing. Adrian Leon (Modificado: Modo Híbrido)
+// @version     5.1
+// @author      Ing. Adrian Leon
 // @updateURL    https://raw.githubusercontent.com/TakRiuto/ACSScripts/release/MultiONTWan.user.js
 // @downloadURL  https://raw.githubusercontent.com/TakRiuto/ACSScripts/release/MultiONTWan.user.js
 // @icon         https://avatars.githubusercontent.com/u/20828447?v=4
@@ -14,9 +14,12 @@
     'use strict';
 
     const FETCH_TIMEOUT_MS = 20000;
-    const DELAY_WAN_MS = 1000;
-    const DELAY_CONSUMO_MS = 400;
     const RETRY_DELAY_MS = 2000;
+    const DELAY_BY_MODE = {
+        consumo: 400,
+        wan: 1000,
+        reregister: 1000
+    };
 
     function getAuthToken() {
         try {
@@ -84,7 +87,7 @@
         return services;
     }
 
-    // Extrae el último registro diario de consumo en GB (base decimal: 1 GB = 1e9 bytes)
+    // Extrae el último registro diario de consumo en GB (1 GB = 1e9 bytes)
     function parseLastConsumption(records) {
         if (!Array.isArray(records) || records.length === 0) {
             return {
@@ -181,65 +184,46 @@
         panel.innerHTML = `
             <div style="display:flex; gap:15px; align-items:flex-start; flex-wrap:wrap;">
                 <div style="flex-grow: 1; min-width: 260px;">
-                    <label style="font-weight:bold; font-size:14px;">Lista de Seriales (Reporte Masivo):</label>
-                    <textarea id="vm-wan-seriales-input" class="form-control" style="height: 100px; font-family:monospace;" placeholder="Pega los seriales aquí..."></textarea>
+                    <label style="font-weight:bold; font-size:14px;">Lista de Seriales (Operaciones Masivas):</label>
+                    <textarea id="vm-wan-seriales-input" class="form-control" style="height: 112px; font-family:monospace;" placeholder="Pega los seriales aquí..."></textarea>
                 </div>
-                <div style="display:flex; flex-direction:column; gap:10px; margin-top:4px; min-width:210px;">
-                    <div style="background:#fff; border:1px solid #ddd; border-radius:4px; padding:8px 10px;">
-                        <div style="font-weight:bold; font-size:12px; margin-bottom:5px; color:#333;">Modo de consulta:</div>
-                        <label style="display:flex; align-items:center; gap:6px; font-weight:normal; margin:0 0 4px 0; cursor:pointer;">
-                            <input type="radio" name="vm-modo-consulta" value="consumo" checked>
-                            <span>Consumo (Último día)</span>
-                        </label>
-                        <label style="display:flex; align-items:center; gap:6px; font-weight:normal; margin:0; cursor:pointer;">
-                            <input type="radio" name="vm-modo-consulta" value="wan">
-                            <span>WAN (IPs OLT)</span>
-                        </label>
-                    </div>
-                    <button id="vm-wan-btn-start" class="btn btn-primary" style="font-weight:bold; width:100%; background:#1ab394; border-color:#1ab394;">Generar CSV Consumo</button>
+                <div style="display:flex; flex-direction:column; gap:8px; margin-top:24px; min-width:210px;">
+                    <button id="vm-btn-consumo" class="btn btn-primary" style="font-weight:bold; width:100%; background:#1ab394; border-color:#1ab394;">CSV Consumo (Último día)</button>
+                    <button id="vm-btn-wan" class="btn btn-info" style="font-weight:bold; width:100%; background:#1c84c6; border-color:#1c84c6; color:#fff;">CSV WAN (IPs OLT)</button>
+                    <button id="vm-btn-reregister" class="btn btn-warning" style="font-weight:bold; width:100%; background:#f8ac59; border-color:#f8ac59; color:#fff;">Re-registrar ONTs</button>
                 </div>
             </div>
-            <div id="vm-wan-log" style="font-size:11px; color:#555; margin-top:6px;">Modo Consumo: consulta estado (ONLINE/OFFLINE) y consumo del último día registrado en GB.</div>
+            <div id="vm-wan-log" style="font-size:11px; color:#555; margin-top:6px;">Elige una acción: reporte de consumo del último día, IPs WAN en OLT o re-registro masivo.</div>
         `;
 
         mainRow.parentNode.insertBefore(panel, mainRow);
 
-        const btnStart = document.getElementById('vm-wan-btn-start');
+        const btnConsumo = document.getElementById('vm-btn-consumo');
+        const btnWan = document.getElementById('vm-btn-wan');
+        const btnReRegister = document.getElementById('vm-btn-reregister');
         const logEl = document.getElementById('vm-wan-log');
-        const radiosModo = panel.querySelectorAll('input[name="vm-modo-consulta"]');
 
-        const obtenerModo = () => {
-            const seleccionado = panel.querySelector('input[name="vm-modo-consulta"]:checked');
-            return seleccionado ? seleccionado.value : 'consumo';
+        const setButtonsDisabled = (disabled) => {
+            btnConsumo.disabled = disabled;
+            btnWan.disabled = disabled;
+            btnReRegister.disabled = disabled;
         };
 
-        radiosModo.forEach(radio => {
-            radio.addEventListener('change', () => {
-                const modo = obtenerModo();
-                if (modo === 'consumo') {
-                    btnStart.textContent = 'Generar CSV Consumo';
-                    btnStart.style.background = '#1ab394';
-                    btnStart.style.borderColor = '#1ab394';
-                    panel.style.borderColor = '#1ab394';
-                    logEl.textContent = 'Modo Consumo: consulta estado (ONLINE/OFFLINE) y consumo del último día registrado en GB.';
-                } else {
-                    btnStart.textContent = 'Generar CSV WAN';
-                    btnStart.style.background = '#1c84c6';
-                    btnStart.style.borderColor = '#1c84c6';
-                    panel.style.borderColor = '#1c84c6';
-                    logEl.textContent = 'Modo WAN: consulta estado y direcciones IP en servicios WAN para ONTs Online.';
-                }
-            });
-        });
-
-        btnStart.addEventListener('click', async function () {
+        async function ejecutarLote(modo) {
             const inputTxt = document.getElementById('vm-wan-seriales-input').value;
             const seriales = inputTxt
                 .split(/[\s,;]+/)
                 .map(s => s.trim().toUpperCase())
                 .filter(s => s.length > 0);
 
-            if (seriales.length === 0) return alert('No hay seriales para buscar.');
+            if (seriales.length === 0) return alert('No hay seriales para procesar.');
+
+            if (modo === 'reregister') {
+                const unicos = new Set(seriales).size;
+                if (!confirm(`¿Confirmas ejecutar el RE-REGISTRO masivo para ${unicos} serial(es) único(s)?`)) {
+                    return;
+                }
+            }
 
             const token = getAuthToken();
             if (!token) {
@@ -247,23 +231,39 @@
                 return;
             }
 
-            const modo = obtenerModo();
-            const esConsumo = modo === 'consumo';
-            const accentColor = esConsumo ? '#1ab394' : '#1c84c6';
-            const delayBetweenOnts = esConsumo ? DELAY_CONSUMO_MS : DELAY_WAN_MS;
+            const configVisual = {
+                consumo: {
+                    titulo: 'Consultando Estado y Consumo...',
+                    color: '#1ab394',
+                    archivo: 'Consumo',
+                    etiqueta: 'Consumo'
+                },
+                wan: {
+                    titulo: 'Consultando APIs y Datos WAN...',
+                    color: '#1c84c6',
+                    archivo: 'WAN',
+                    etiqueta: 'WAN'
+                },
+                reregister: {
+                    titulo: 'Ejecutando Re-registro Masivo...',
+                    color: '#f8ac59',
+                    archivo: 'ReRegistro',
+                    etiqueta: 'Re-registro'
+                }
+            }[modo];
 
             const runController = new AbortController();
             const signal = runController.signal;
-            btnStart.disabled = true;
+            setButtonsDisabled(true);
 
             const overlay = document.createElement('div');
             overlay.id = 'vm-wan-overlay';
             overlay.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:999999; display:flex; flex-direction:column; justify-content:center; align-items:center; color:white; font-family:sans-serif;';
             overlay.innerHTML = `
-                <h2 style="color:${accentColor};">${esConsumo ? 'Consultando Estado y Consumo...' : 'Consultando APIs y Datos WAN...'}</h2>
+                <h2 style="color:${configVisual.color};">${configVisual.titulo}</h2>
                 <p id="vm-wan-p">Iniciando...</p>
                 <div id="vm-wan-progress" style="width:300px; background:#444; border-radius:4px; margin-top:10px; height:8px;">
-                    <div id="vm-wan-progress-bar" style="width:0%; height:8px; background:${accentColor}; border-radius:4px; transition: width 0.3s;"></div>
+                    <div id="vm-wan-progress-bar" style="width:0%; height:8px; background:${configVisual.color}; border-radius:4px; transition: width 0.3s;"></div>
                 </div>
                 <button id="vm-wan-overlay-cancel" style="margin-top: 20px; padding: 8px 24px; background: #e74c3c; color: white; border: none; border-radius: 4px; font-size: 14px; font-weight: bold; cursor: pointer;">✖ Cancelar</button>
             `;
@@ -288,6 +288,8 @@
             const locateFilter = encodeURIComponent(JSON.stringify({ include: {} }));
             const wanFilter = encodeURIComponent(JSON.stringify({ where: { or: [{ language: 'ES' }, { language: null }] } }));
             const consumptionFilter = encodeURIComponent(JSON.stringify({ order: 'consumptionDay ASC', include: {} }));
+            const reRegisterFilter = encodeURIComponent(JSON.stringify({ limit: 100, order: 'startDate DESC' }));
+            const delayBetweenOnts = DELAY_BY_MODE[modo] ?? 1000;
 
             try {
                 for (let i = 0; i < seriales.length; i++) {
@@ -318,7 +320,12 @@
                         ultimo_dia: 'N/A',
                         subida_gb: 'N/A',
                         bajada_gb: 'N/A',
-                        total_gb: 'N/A'
+                        total_gb: 'N/A',
+                        // Modo Re-registro
+                        onu_id: '',
+                        re_response: 'N/A',
+                        re_scheduled: 'N/A',
+                        re_detalle: 'N/A'
                     };
                     let ontEncontrada = false;
 
@@ -342,6 +349,7 @@
 
                             if (locateRes.status === 404) {
                                 fila.status = 'NO ENCONTRADO';
+                                fila.re_detalle = 'Serial no encontrado';
                                 ontEncontrada = true;
                                 break;
                             }
@@ -355,8 +363,9 @@
                             fila.olt = ontData?.requestedOlt || ontData?.dbOlt || '';
                             fila.rx = ontData?.rxInDbm ?? ontData?.rx ?? '';
                             fila.tx = ontData?.txInDbm ?? ontData?.tx ?? '';
+                            fila.onu_id = ontData?.dbOnuId ?? '';
 
-                            if (esConsumo) {
+                            if (modo === 'consumo') {
                                 const terminalNodeId = ontData?.dbTerminalNodeId;
 
                                 if (terminalNodeId) {
@@ -389,13 +398,13 @@
                                 } else {
                                     fila.ultimo_dia = 'Sin TerminalNode';
                                 }
-                            } else {
+                            } else if (modo === 'wan') {
                                 const oltId = ontData?.dbOltId || ontData?.requestedOltId;
 
                                 if (fila.status === 'ONLINE' && oltId) {
                                     progressText.textContent = `Consultando WAN (${i + 1}/${seriales.length}): ${s}...`;
-
                                     const wanUrl = `${baseUrl}/api/fttx/olts/${encodeURIComponent(oltId)}/wan-info/${encodeURIComponent(s)}?filter=${wanFilter}`;
+
                                     try {
                                         const wanRes = await fetchWithTimeout(wanUrl, headers, FETCH_TIMEOUT_MS, signal);
 
@@ -422,6 +431,50 @@
                                         fila.ip_tr069 = fila.ip_internet;
                                         fila.ip_voip = fila.ip_internet;
                                     }
+                                }
+                            } else if (modo === 'reregister') {
+                                const onuId = ontData?.dbOnuId;
+
+                                if (onuId) {
+                                    progressText.textContent = `Re-registrando (${i + 1}/${seriales.length}): ${s} (ID ${onuId})...`;
+                                    const reRegUrl = `${baseUrl}/api/fttx/optical-devices/${encodeURIComponent(onuId)}/re-register?filter=${reRegisterFilter}`;
+
+                                    try {
+                                        const reRegRes = await fetchWithTimeout(reRegUrl, headers, FETCH_TIMEOUT_MS, signal);
+
+                                        if (reRegRes.status === 401 || reRegRes.status === 403) {
+                                            authExpirada = true;
+                                            break;
+                                        }
+
+                                        if (reRegRes.ok) {
+                                            const reRegData = await reRegRes.json();
+                                            fila.re_response = reRegData?.response ?? 'N/A';
+                                            fila.re_scheduled = reRegData?.scheduled ?? 'N/A';
+                                            fila.re_detalle = (reRegData?.response && reRegData?.scheduled)
+                                                ? 'OK'
+                                                : (reRegData?.message || 'Revisar respuesta');
+                                        } else {
+                                            let errMsg = `HTTP ${reRegRes.status}`;
+                                            try {
+                                                const errJson = await reRegRes.json();
+                                                if (errJson?.error?.message || errJson?.message) {
+                                                    errMsg = errJson?.error?.message || errJson?.message;
+                                                }
+                                            } catch {}
+                                            fila.re_response = 'false';
+                                            fila.re_scheduled = 'false';
+                                            fila.re_detalle = errMsg;
+                                        }
+                                    } catch (reRegErr) {
+                                        if (signal.aborted) throw reRegErr;
+                                        console.warn(`Error Re-registro para ${s}:`, reRegErr);
+                                        fila.re_response = 'Error';
+                                        fila.re_scheduled = 'Error';
+                                        fila.re_detalle = reRegErr.name === 'TimeoutError' ? 'Timeout Re-registro' : 'Error Re-registro';
+                                    }
+                                } else {
+                                    fila.re_detalle = 'Sin dbOnuId';
                                 }
                             }
 
@@ -457,7 +510,7 @@
                 }
             } finally {
                 overlay.remove();
-                btnStart.disabled = false;
+                setButtonsDisabled(false);
             }
 
             if (authExpirada) {
@@ -465,12 +518,15 @@
             }
 
             if (resultados.length > 0) {
-                const lines = esConsumo
-                    ? ['Serial,Status,Cliente,Plan,OLT,RX,TX,Ultimo_Dia,Subida_GB,Bajada_GB,Total_GB']
-                    : ['Serial,Status,Cliente,OLT,RX,TX,IP_Internet,IP_TR069,IP_VoIP'];
+                const headersCsv = {
+                    consumo: 'Serial,Status,Cliente,Plan,OLT,RX,TX,Ultimo_Dia,Subida_GB,Bajada_GB,Total_GB',
+                    wan: 'Serial,Status,Cliente,OLT,RX,TX,IP_Internet,IP_TR069,IP_VoIP',
+                    reregister: 'Serial,Status,Cliente,OLT,ID_Dispositivo,Response,Scheduled,Detalle'
+                };
+                const lines = [headersCsv[modo]];
 
                 for (const row of resultados) {
-                    if (esConsumo) {
+                    if (modo === 'consumo') {
                         lines.push([
                             escapeCsvCell(row.serial),
                             escapeCsvCell(row.status),
@@ -484,7 +540,7 @@
                             escapeCsvCell(row.bajada_gb),
                             escapeCsvCell(row.total_gb)
                         ].join(','));
-                    } else {
+                    } else if (modo === 'wan') {
                         lines.push([
                             escapeCsvCell(row.serial),
                             escapeCsvCell(row.status),
@@ -496,6 +552,17 @@
                             escapeCsvCell(row.ip_tr069),
                             escapeCsvCell(row.ip_voip)
                         ].join(','));
+                    } else {
+                        lines.push([
+                            escapeCsvCell(row.serial),
+                            escapeCsvCell(row.status),
+                            escapeCsvCell(row.cliente),
+                            escapeCsvCell(row.olt),
+                            escapeCsvCell(row.onu_id),
+                            escapeCsvCell(row.re_response),
+                            escapeCsvCell(row.re_scheduled),
+                            escapeCsvCell(row.re_detalle)
+                        ].join(','));
                     }
                 }
 
@@ -503,7 +570,7 @@
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
-                link.download = `Reporte_ONTs_${esConsumo ? 'Consumo' : 'WAN'}_${Date.now()}.csv`;
+                link.download = `Reporte_ONTs_${configVisual.archivo}_${Date.now()}.csv`;
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
@@ -514,10 +581,14 @@
                 logEl.textContent = authExpirada
                     ? 'Detenido por sesión expirada.'
                     : signal.aborted
-                        ? `Cancelado por el usuario (${resultados.length}/${seriales.length} exportados).`
-                        : `Completado (${esConsumo ? 'Consumo' : 'WAN'}): ${resultados.length}/${seriales.length} seriales procesados.`;
+                        ? `Cancelado por el usuario (${resultados.length}/${seriales.length} procesados).`
+                        : `Completado (${configVisual.etiqueta}): ${resultados.length}/${seriales.length} seriales procesados.`;
             }
-        });
+        }
+
+        btnConsumo.addEventListener('click', () => ejecutarLote('consumo'));
+        btnWan.addEventListener('click', () => ejecutarLote('wan'));
+        btnReRegister.addEventListener('click', () => ejecutarLote('reregister'));
     }
 
     setTimeout(inyectarPanel, 1500);
