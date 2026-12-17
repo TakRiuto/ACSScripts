@@ -217,7 +217,7 @@
         panel.innerHTML = `
             <div style="display:flex; gap:15px; align-items:flex-start; flex-wrap:wrap;">
                 <div style="flex-grow: 1; min-width: 260px;">
-                    <label style="font-weight:bold; font-size:14px;">Lista de Seriales (Operaciones Masivas 5x):</label>
+                    <label style="font-weight:bold; font-size:14px;">Lista de Seriales (Operaciones Masivas):</label>
                     <textarea id="vm-wan-seriales-input" class="form-control" style="height: 112px; font-family:monospace;" placeholder="Pega los seriales aquí..."></textarea>
                 </div>
                 <div style="display:flex; flex-direction:column; gap:8px; margin-top:24px; min-width:210px;">
