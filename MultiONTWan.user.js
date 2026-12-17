@@ -3,7 +3,7 @@
 // @namespace   Violentmonkey Scripts
 // @match       *://190.153.58.82/fttx/locate-ont*
 // @grant       none
-// @version     5.4
+// @version     5.5
 // @author      Ing. Adrian Leon
 // @updateURL    https://raw.githubusercontent.com/TakRiuto/ACSScripts/release/MultiONTWan.user.js
 // @downloadURL  https://raw.githubusercontent.com/TakRiuto/ACSScripts/release/MultiONTWan.user.js
@@ -15,7 +15,7 @@
 
     const CONCURRENCY = 10;
     const MAX_RETRIES = 5;
-    const FETCH_TIMEOUT_MS = 60000;
+    const FETCH_TIMEOUT_MS = 100000;
     const RETRY_DELAY_MS = 5000;
     const TASK_COOLDOWN_MS = 500;
 
